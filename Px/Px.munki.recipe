@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Description</key>
+	<string>Builds a Px package (binary under /usr/local/px + a user-context LaunchAgent) from the downloaded standalone binary and imports it into Munki. The LaunchAgent runs per-user (not as a LaunchDaemon) so Px can use the logged-in user's Kerberos ticket / credentials. Proxy-specific values (PROXY_UPSTREAM, PROXY_AUTH_MODE, PROXY_LISTEN_PORT, LAUNCH_AGENT_LABEL) are placeholders - override them in a local, non-committed AutoPkg override rather than editing this recipe. Note: if LAUNCH_AGENT_LABEL is overridden, scripts/postinstall must be updated to match, since postinstall scripts are not run through AutoPkg's %variable% substitution.</string>
+	<key>Identifier</key>
+	<string>com.github.stefanhirt.munki.Px</string>
+	<key>MinimumVersion</key>
+	<string>2.3</string>
+	<key>ParentRecipe</key>
+	<string>com.github.stefanhirt.download.Px</string>
+	<key>Input</key>
+	<dict>
+		<key>NAME</key>
+		<string>Px</string>
+		<key>MUNKI_REPO_SUBDIR</key>
+		<string>apps/Px</string>
+		<key>LAUNCH_AGENT_LABEL</key>
+		<string>com.github.stefanhirt.px</string>
+		<key>PROXY_UPSTREAM</key>
+		<string>proxy.example.com:8080</string>
+		<key>PROXY_AUTH_MODE</key>
+		<string>NEGOTIATE</string>
+		<key>PROXY_LISTEN_PORT</key>
+		<string>3128</string>
+		<key>pkginfo</key>
+		<dict>
+			<key>catalogs</key>
+			<array>
+				<string>testing</string>
+			</array>
+			<key>category</key>
+			<string>Network</string>
+			<key>developer</key>
+			<string>genotrance</string>
+			<key>display_name</key>
+			<string>Px (Proxy Auth Relay)</string>
+			<key>description</key>
+			<string>Local HTTP(S) proxy forwarder for command-line tools such as curl, git, or brew. Handles authentication against a corporate upstream proxy automatically, without storing plaintext credentials.</string>
+			<key>name</key>
+			<string>%NAME%</string>
+			<key>postinstall_script</key>
+			<string>#!/bin/zsh
+
+# Bootstraps the Px LaunchAgent immediately for the currently logged-in
+# console user, so a logout/login isn't required. On all future logins
+# launchd starts the agent automatically since the plist already lives
+# under /Library/LaunchAgents.
+
+PLIST="/Library/LaunchAgents/%LAUNCH_AGENT_LABEL%.plist"
+consoleUser="$(/usr/bin/stat -f%Su /dev/console 2&gt;/dev/null || echo root)"
+
+if [[ -z "$consoleUser" || "$consoleUser" == "root" || "$consoleUser" == "loginwindow" ]]; then
+  exit 0
+fi
+
+if [[ -f "$PLIST" ]]; then
+    consoleUid=$(/usr/bin/id -u "$consoleUser")
+    label=$(/usr/bin/basename "$PLIST" .plist)
+    /bin/launchctl asuser "$consoleUid" /bin/launchctl bootstrap "gui/$consoleUid" "$PLIST" 2&gt;/dev/null
+    /bin/launchctl asuser "$consoleUid" /bin/launchctl kickstart -k "gui/$consoleUid/$label" 2&gt;/dev/null
+fi
+
+exit 0</string>
+			<key>unattended_install</key>
+			<true/>
+			<key>minimum_os_version</key>
+			<string>11.0</string>
+			<key>supported_architectures</key>
+			<array>
+				<string>arm64</string>
+			</array>
+		</dict>
+	</dict>
+	<key>Process</key>
+	<array>
+		<dict>
+			<key>Processor</key>
+			<string>PkgRootCreator</string>
+			<key>Arguments</key>
+			<dict>
+				<key>pkgroot</key>
+				<string>%RECIPE_CACHE_DIR%/pkgroot</string>
+				<key>pkgdirs</key>
+				<dict>
+					<key>usr/local/px</key>
+					<string>0755</string>
+					<key>Library/LaunchAgents</key>
+					<string>0755</string>
+				</dict>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>Copier</string>
+			<key>Arguments</key>
+			<dict>
+				<key>source_path</key>
+				<string>%RECIPE_CACHE_DIR%/%NAME%/%version%/</string>
+				<key>destination_path</key>
+				<string>%RECIPE_CACHE_DIR%/pkgroot/usr/local/px</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>PlistEditor</string>
+			<key>Arguments</key>
+			<dict>
+				<key>output_plist_path</key>
+				<string>%RECIPE_CACHE_DIR%/pkgroot/Library/LaunchAgents/%LAUNCH_AGENT_LABEL%.plist</string>
+				<key>plist_data</key>
+				<dict>
+					<key>Label</key>
+					<string>%LAUNCH_AGENT_LABEL%</string>
+					<key>ProgramArguments</key>
+					<array>
+						<string>/usr/local/px/px</string>
+						<string>--proxy=%PROXY_UPSTREAM%</string>
+						<string>--auth=%PROXY_AUTH_MODE%</string>
+						<string>--port=%PROXY_LISTEN_PORT%</string>
+						<string>--hostonly</string>
+					</array>
+					<key>RunAtLoad</key>
+					<true/>
+					<key>KeepAlive</key>
+					<true/>
+					<key>ProcessType</key>
+					<string>Background</string>
+					<key>StandardOutPath</key>
+					<string>/tmp/%LAUNCH_AGENT_LABEL%.out.log</string>
+					<key>StandardErrorPath</key>
+					<string>/tmp/%LAUNCH_AGENT_LABEL%.err.log</string>
+				</dict>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>PkgCreator</string>
+			<key>Arguments</key>
+			<dict>
+				<key>pkg_request</key>
+				<dict>
+					<key>pkgname</key>
+					<string>%NAME%-%version%</string>
+					<key>pkgdir</key>
+					<string>%RECIPE_CACHE_DIR%</string>
+					<key>pkgroot</key>
+					<string>%RECIPE_CACHE_DIR%/pkgroot</string>
+					<key>pkgtype</key>
+					<string>flat</string>
+					<key>id</key>
+					<string>%LAUNCH_AGENT_LABEL%</string>
+					<key>version</key>
+					<string>%version%</string>
+					<key>options</key>
+					<string>purge_ds_store</string>
+					<key>chown</key>
+					<array>
+						<dict>
+							<key>path</key>
+							<string>usr/local/px/px</string>
+							<key>user</key>
+							<string>root</string>
+							<key>group</key>
+							<string>wheel</string>
+							<key>mode</key>
+							<string>0755</string>
+						</dict>
+					</array>
+				</dict>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>MunkiImporter</string>
+			<key>Arguments</key>
+			<dict>
+				<key>pkg_path</key>
+				<string>%pkg_path%</string>
+				<key>repo_subdirectory</key>
+				<string>%MUNKI_REPO_SUBDIR%</string>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
