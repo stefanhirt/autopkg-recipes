@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Description</key>
+	<string>Downloads the latest Jabra Direct installer (DMG containing a signed, notarized flat package) and verifies the package signature. The download URL is read from the Jabra Direct support page instead of being hard-coded, because Jabra has renamed the Azure storage host before (jabraxpressonlineprdstor -> jabraxpressonlineprod), which broke hard-coded recipes. To pin a URL anyway, set DOWNLOAD_URL_PATTERN to a literal URL in an override. The file name stays fixed so AutoPkg can use ETag/Last-Modified and skip the ~270 MB download when nothing changed.</string>
+	<key>Identifier</key>
+	<string>com.github.stefanhirt.download.JabraDirect</string>
+	<key>MinimumVersion</key>
+	<string>2.7</string>
+	<key>Input</key>
+	<dict>
+		<key>NAME</key>
+		<string>Jabra Direct</string>
+		<key>SEARCH_URL</key>
+		<string>https://www.jabra.com/supportpages/jabra-direct</string>
+		<key>DOWNLOAD_URL_PATTERN</key>
+		<string>https://[^"'\s&lt;&gt;]+/JabraDirectSetup\.dmg</string>
+	</dict>
+	<key>Process</key>
+	<array>
+		<dict>
+			<key>Processor</key>
+			<string>URLTextSearcher</string>
+			<key>Arguments</key>
+			<dict>
+				<key>url</key>
+				<string>%SEARCH_URL%</string>
+				<key>re_pattern</key>
+				<string>%DOWNLOAD_URL_PATTERN%</string>
+				<key>result_output_var_name</key>
+				<string>url</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>URLDownloader</string>
+			<key>Arguments</key>
+			<dict>
+				<key>url</key>
+				<string>%url%</string>
+				<key>filename</key>
+				<string>JabraDirectSetup.dmg</string>
+			</dict>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>EndOfCheckPhase</string>
+		</dict>
+		<dict>
+			<key>Processor</key>
+			<string>CodeSignatureVerifier</string>
+			<key>Arguments</key>
+			<dict>
+				<key>input_path</key>
+				<string>%pathname%/JabraDirectSetup.pkg</string>
+				<key>expected_authority_names</key>
+				<array>
+					<string>Developer ID Installer: GN Audio AS (55LV32M29R)</string>
+					<string>Developer ID Certification Authority</string>
+					<string>Apple Root CA</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
