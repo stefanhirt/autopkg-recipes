@@ -30,6 +30,12 @@
 				<string>%DOWNLOAD_URL_PATTERN%</string>
 				<key>result_output_var_name</key>
 				<string>url</string>
+				<key>curl_opts</key>
+				<array>
+					<!-- jabra.com redirects (307) to a locale path and sets "redirected=true"; without that cookie it can redirect in a loop (curl: Maximum (50) redirects followed). -->
+					<string>--cookie</string>
+					<string>redirected=true</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
